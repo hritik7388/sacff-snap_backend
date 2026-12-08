@@ -1224,149 +1224,225 @@ export class SubscriptionServices {
       updatedAt: sub.updatedAt,
     };
   }
+//superadmin
+ 
+async getAdminSubscriptions(query: Partial<AdminSubscriptionQueryDTO> = {}) {
+  try {
+    const page = Math.max(1, Number(query.page) || 1);
+    const limit = Math.max(1, Math.min(100, Number(query.limit) || 10));
+    const skip = (page - 1) * limit;
 
-  async getAdminSubscriptions(query: Partial<AdminSubscriptionQueryDTO> = {}) {
-    try {
-      const page = Math.max(1, Number(query.page) || 1);
-      const limit = Math.max(1, Math.min(100, Number(query.limit) || 10));
-      const skip = (page - 1) * limit;
+    const where: Prisma.CompanySubscriptionWhereInput = {};
 
-      const where: Prisma.CompanySubscriptionWhereInput = {};
+    // 1. Status Filter
+    if (query.status && query.status.trim() !== "") {
+      const raw = query.status.trim().toUpperCase().replace(/\s+|-/g, "_");
+      if (raw !== "ALL") {
+        if (raw === "ACTIVE") where.status = SubscriptionStatus.ACTIVE;
+        else if (raw === "PENDING") where.status = SubscriptionStatus.PENDING;
+        else if (raw === "PAST_DUE")
+          where.status = SubscriptionStatus.PAST_DUE;
+        else if (raw === "CANCELLED" || raw === "CANCELED")
+          where.status = SubscriptionStatus.CANCELLED;
+        else if (raw === "FAILED" || raw === "EXPIRED")
+          where.status = SubscriptionStatus.FAILED;
+      }
+    }
 
-      // 1. Status Filter
-      if (query.status && query.status.trim() !== "") {
-        const raw = query.status.trim().toUpperCase().replace(/\s+|-/g, "_");
-        if (raw !== "ALL") {
-          if (raw === "ACTIVE") where.status = SubscriptionStatus.ACTIVE;
-          else if (raw === "PENDING") where.status = SubscriptionStatus.PENDING;
-          else if (raw === "PAST_DUE")
-            where.status = SubscriptionStatus.PAST_DUE;
-          else if (raw === "CANCELLED" || raw === "CANCELED")
-            where.status = SubscriptionStatus.CANCELLED;
-          else if (raw === "FAILED" || raw === "EXPIRED")
-            where.status = SubscriptionStatus.FAILED;
-        }
+    // 2. Search Filter
+    if (query.search && query.search.trim() !== "") {
+      const term = query.search.trim();
+      const orList: Prisma.CompanySubscriptionWhereInput[] = [
+        { company: { name: { contains: term } } },
+        { company: { email: { contains: term } } },
+        { company: { CMPId: { contains: term } } },
+        { stripeSubscriptionId: { contains: term } },
+        { stripeCustomerId: { contains: term } },
+        { stripeSessionId: { contains: term } },
+        { uuid: { contains: term } },
+      ];
+
+      const subMatch = term.match(/sub-?(\d+)/i);
+      if (subMatch && subMatch[1]) {
+        const rawNum = parseInt(subMatch[1], 10);
+        const candidateId = rawNum >= 1000 ? rawNum - 1000 : rawNum;
+        orList.push({ companyId: BigInt(candidateId) });
+        orList.push({ id: BigInt(candidateId) });
+      } else if (!isNaN(Number(term)) && Number.isInteger(Number(term))) {
+        orList.push({ companyId: BigInt(term) });
+        orList.push({ id: BigInt(term) });
       }
 
-      // 2. Search Filter (Company Name, Email, CMPId, SUB-1001, Stripe IDs)
-      if (query.search && query.search.trim() !== "") {
-        const term = query.search.trim();
-        const orList: Prisma.CompanySubscriptionWhereInput[] = [
-          { company: { name: { contains: term } } },
-          { company: { email: { contains: term } } },
-          { company: { CMPId: { contains: term } } },
-          { stripeSubscriptionId: { contains: term } },
-          { stripeCustomerId: { contains: term } },
-          { stripeSessionId: { contains: term } },
-          { uuid: { contains: term } },
-        ];
+      where.OR = orList;
+    }
 
-        const subMatch = term.match(/sub-?(\d+)/i);
-        if (subMatch && subMatch[1]) {
-          const rawNum = parseInt(subMatch[1], 10);
-          const candidateId = rawNum >= 1000 ? rawNum - 1000 : rawNum;
-          orList.push({ companyId: BigInt(candidateId) });
-          orList.push({ id: BigInt(candidateId) });
-        } else if (!isNaN(Number(term)) && Number.isInteger(Number(term))) {
-          orList.push({ companyId: BigInt(term) });
-          orList.push({ id: BigInt(term) });
-        }
+    // 3. Date Range Filter
+    if (query.startDate || query.endDate) {
+      const dateFilter: Prisma.DateTimeNullableFilter = {};
 
-        where.OR = orList;
+      if (query.startDate) {
+        const start = new Date(query.startDate);
+        if (!isNaN(start.getTime())) dateFilter.gte = start;
       }
 
-      // 3. Date Range Filter
-      if (query.startDate || query.endDate) {
-        const dateFilter: Prisma.DateTimeNullableFilter = {};
-        if (query.startDate) {
-          const start = new Date(query.startDate);
-          if (!isNaN(start.getTime())) dateFilter.gte = start;
-        }
-        if (query.endDate) {
-          const end = new Date(query.endDate);
-          if (!isNaN(end.getTime())) dateFilter.lte = end;
-        }
-        where.currentPeriodEnd = dateFilter;
+      if (query.endDate) {
+        const end = new Date(query.endDate);
+        if (!isNaN(end.getTime())) dateFilter.lte = end;
       }
 
-      // Execute parallel queries for stats, list, and total count
-      const [stats, subscriptions, totalCount] = await Promise.all([
-        this.getSubscriptionStats(),
-        prisma.companySubscription.findMany({
-          where,
-          include: {
-            company: {
-              select: {
-                id: true,
-                uuid: true,
-                name: true,
-                email: true,
-                address: true,
-                mobileNumber: true,
-                countryCode: true,
-                CMPId: true,
-                image: true,
-                status: true,
-                isApproved: true,
-                createdAt: true,
-                _count: {
-                  select: {
-                    projects: {
-                      where: { isDeleted: false },
-                    },
+      where.currentPeriodEnd = dateFilter;
+    }
+
+    // 4. Execute queries
+    const [stats, subscriptions, totalCount] = await Promise.all([
+      this.getSubscriptionStats(),
+
+      prisma.companySubscription.findMany({
+        where,
+        include: {
+          company: {
+            select: {
+              id: true,
+              uuid: true,
+              name: true,
+              email: true,
+              address: true,
+              mobileNumber: true,
+              countryCode: true,
+              CMPId: true,
+              image: true,
+              status: true,
+              isApproved: true,
+              createdAt: true,
+              _count: {
+                select: {
+                  projects: {
+                    where: { isDeleted: false },
                   },
                 },
               },
             },
           },
-          orderBy: {
-            [query.sortBy || "createdAt"]: query.sortOrder || "desc",
-          },
-          skip,
-          take: limit,
-        }),
-        prisma.companySubscription.count({ where }),
-      ]);
+        },
+        orderBy: {
+          [query.sortBy || "createdAt"]: query.sortOrder || "desc",
+        },
+        skip,
+        take: limit,
+      }),
 
-      const totalPages = Math.ceil(totalCount / limit);
-      const formattedSubscriptions = subscriptions.map((sub) =>
-        this.formatSubscriptionRow(sub),
-      );
+      prisma.companySubscription.count({ where }),
+    ]);
 
-      return {
-        success: true,
-        statusCode: 200,
-        message: "Subscriptions fetched successfully",
-        data: {
-          stats,
-          subscriptions: formattedSubscriptions,
-          list: formattedSubscriptions,
-          pagination: {
-            totalResults: totalCount,
-            totalCount,
-            totalPages,
-            currentPage: page,
-            page,
-            limit,
-            hasNextPage: page < totalPages,
-            hasPrevPage: page > 1,
+    const totalPages = Math.ceil(totalCount / limit);
+
+    // 5. Format subscriptions using actual paid Stripe amount
+    const formattedSubscriptions = await Promise.all(
+      subscriptions.map(async (sub) => {
+        const formatted = this.formatSubscriptionRow(sub);
+
+        // Existing plan amount remains the fallback
+        let actualAmount = formatted.amount;
+        let actualCurrency = formatted.billing.currency;
+
+        if (sub.stripeSessionId) {
+          try {
+            const session = await stripe.checkout.sessions.retrieve(
+              sub.stripeSessionId,
+            );
+
+            // Use Stripe amount only when payment is successfully paid
+            if (
+              session.payment_status === "paid" &&
+              session.amount_total !== null
+            ) {
+              actualAmount = session.amount_total / 100;
+              actualCurrency = (
+                session.currency || actualCurrency
+              ).toUpperCase();
+            }
+          } catch (stripeError: any) {
+            console.warn(
+              `Could not retrieve Stripe checkout session ${sub.stripeSessionId}:`,
+              stripeError.message,
+            );
+          }
+        }
+
+        // Format actual amount using Stripe currency
+        let actualPriceDisplay = formatted.plan.priceDisplay;
+
+        try {
+          actualPriceDisplay = new Intl.NumberFormat("en-US", {
+            style: "currency",
+            currency: actualCurrency,
+          }).format(actualAmount);
+        } catch {
+          // Keep existing display value if currency formatting fails
+        }
+
+        // Override only amount-related values.
+        // All existing response keys and structure remain unchanged.
+        return {
+          ...formatted,
+
+          plan: {
+            ...formatted.plan,
+            amount: actualAmount,
+            currency: actualCurrency,
+            priceDisplay: actualPriceDisplay,
           },
+
+          billing: {
+            ...formatted.billing,
+            amount: actualAmount,
+            currency: actualCurrency,
+            amountFormatted: actualPriceDisplay,
+            display: `${actualPriceDisplay} ${formatted.billing.intervalFormatted}`,
+          },
+
+          amount: actualAmount,
+          billingAmount: actualPriceDisplay,
+        };
+      }),
+    );
+
+    return {
+      success: true,
+      statusCode: 200,
+      message: "Subscriptions fetched successfully",
+      data: {
+        stats,
+        subscriptions: formattedSubscriptions,
+        list: formattedSubscriptions,
+        pagination: {
           totalResults: totalCount,
           totalCount,
           totalPages,
+          currentPage: page,
           page,
           limit,
+          hasNextPage: page < totalPages,
+          hasPrevPage: page > 1,
         },
-      };
-    } catch (error: any) {
-      if (error instanceof CustomError) throw error;
-      throw new CustomError(
-        error.message || "Failed to fetch subscriptions",
-        500,
-        "Admin subscriptions fetch failed",
-      );
-    }
+        totalResults: totalCount,
+        totalCount,
+        totalPages,
+        page,
+        limit,
+      },
+    };
+  } catch (error: any) {
+    if (error instanceof CustomError) throw error;
+
+    throw new CustomError(
+      error.message || "Failed to fetch subscriptions",
+      500,
+      "Admin subscriptions fetch failed",
+    );
   }
+}
+
 
   async getAdminSubscriptionDashboard() {
     try {
@@ -1387,230 +1463,278 @@ export class SubscriptionServices {
     }
   }
 
-  async getAdminSubscriptionById(identifier: string) {
-    try {
-      if (!identifier) {
-        throw new CustomError(
-          "Identifier is required",
-          400,
-          "Missing subscription identifier",
-        );
-      }
 
-      const isUuid =
-        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-          identifier,
-        );
-      const isNumeric = /^\d+$/.test(identifier);
+async getAdminSubscriptionById(identifier: string) {
+  try {
+    if (!identifier) {
+      throw new CustomError(
+        "Identifier is required",
+        400,
+        "Missing subscription identifier",
+      );
+    }
 
-      let whereCondition: Prisma.CompanySubscriptionWhereInput;
+    const isUuid =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        identifier,
+      );
+    const isNumeric = /^\d+$/.test(identifier);
 
-      if (isUuid) {
-        whereCondition = { uuid: identifier };
-      } else if (isNumeric) {
-        const num = BigInt(identifier);
-        whereCondition = {
-          OR: [{ id: num }, { companyId: num }],
-        };
-      } else {
-        whereCondition = {
-          OR: [
-            { uuid: identifier },
-            { stripeSubscriptionId: identifier },
-            { stripeCustomerId: identifier },
-            { company: { CMPId: identifier } },
-          ],
-        };
-      }
+    let whereCondition: Prisma.CompanySubscriptionWhereInput;
 
-      const subscription = await prisma.companySubscription.findFirst({
-        where: whereCondition,
-        include: {
-          company: {
-            include: {
-              projects: {
-                where: { isDeleted: false },
-                select: {
-                  id: true,
-                  uuid: true,
-                  projectName: true,
-                  clientName: true,
-                  status: true,
-                  startDate: true,
-                  endDate: true,
-                  createdAt: true,
-                },
+    if (isUuid) {
+      whereCondition = { uuid: identifier };
+    } else if (isNumeric) {
+      const num = BigInt(identifier);
+      whereCondition = {
+        OR: [{ id: num }, { companyId: num }],
+      };
+    } else {
+      whereCondition = {
+        OR: [
+          { uuid: identifier },
+          { stripeSubscriptionId: identifier },
+          { stripeCustomerId: identifier },
+          { company: { CMPId: identifier } },
+        ],
+      };
+    }
+
+    const subscription = await prisma.companySubscription.findFirst({
+      where: whereCondition,
+      include: {
+        company: {
+          include: {
+            projects: {
+              where: { isDeleted: false },
+              select: {
+                id: true,
+                uuid: true,
+                projectName: true,
+                clientName: true,
+                status: true,
+                startDate: true,
+                endDate: true,
+                createdAt: true,
               },
-              _count: {
-                select: {
-                  projects: {
-                    where: { isDeleted: false },
-                  },
+            },
+            _count: {
+              select: {
+                projects: {
+                  where: { isDeleted: false },
                 },
               },
             },
           },
         },
-      });
+      },
+    });
 
-      if (!subscription) {
-        throw new CustomError(
-          "Subscription not found",
-          404,
-          "No subscription matching identifier",
+    if (!subscription) {
+      throw new CustomError(
+        "Subscription not found",
+        404,
+        "No subscription matching identifier",
+      );
+    }
+
+    const formatted = this.formatSubscriptionRow(subscription);
+
+    // Fetch live Stripe subscription details if available
+    let stripeDetails: any = null;
+
+    if (subscription.stripeSubscriptionId) {
+      try {
+        const stripeSub = await stripe.subscriptions.retrieve(
+          subscription.stripeSubscriptionId,
+          { expand: ["latest_invoice", "default_payment_method"] },
+        );
+
+        const invoice = stripeSub.latest_invoice as Stripe.Invoice | null;
+
+        stripeDetails = {
+          id: stripeSub.id,
+          status: stripeSub.status,
+          cancelAtPeriodEnd: stripeSub.cancel_at_period_end,
+          collectionMethod: stripeSub.collection_method,
+          created: new Date(stripeSub.created * 1000),
+          currentPeriodStart: new Date(
+            stripeSub.billing_cycle_anchor * 1000,
+          ),
+          latestInvoice:
+            invoice && typeof invoice === "object"
+              ? {
+                  id: invoice.id,
+                  amountPaid: (invoice.amount_paid ?? 0) / 100,
+                  currency: invoice.currency?.toUpperCase(),
+                  status: invoice.status,
+                  hostedInvoiceUrl: invoice.hosted_invoice_url,
+                  invoicePdf: invoice.invoice_pdf,
+                  number: invoice.number,
+                }
+              : null,
+        };
+      } catch (stripeErr: any) {
+        console.warn(
+          "Could not retrieve live Stripe subscription:",
+          stripeErr.message,
         );
       }
+    }
 
-      const formatted = this.formatSubscriptionRow(subscription);
+    const companyIdNum = Number(subscription.companyId);
 
-      // Fetch live Stripe subscription details if available
-      let stripeDetails: any = null;
-      if (subscription.stripeSubscriptionId) {
-        try {
-          const stripeSub = await stripe.subscriptions.retrieve(
-            subscription.stripeSubscriptionId,
-            { expand: ["latest_invoice", "default_payment_method"] },
-          );
+    const subCode = subscription.company?.CMPId
+      ? `SUB-${subscription.company.CMPId.replace(/\D/g, "").slice(0, 4) || 1000 + companyIdNum}`
+      : `SUB-${1000 + companyIdNum}`;
 
-          const invoice = stripeSub.latest_invoice as Stripe.Invoice | null;
-          stripeDetails = {
-            id: stripeSub.id,
-            status: stripeSub.status,
-            cancelAtPeriodEnd: stripeSub.cancel_at_period_end,
-            collectionMethod: stripeSub.collection_method,
-            created: new Date(stripeSub.created * 1000),
-            currentPeriodStart: new Date(stripeSub.billing_cycle_anchor * 1000),
-            latestInvoice:
-              invoice && typeof invoice === "object"
-                ? {
-                    id: invoice.id,
-                    amountPaid: (invoice.amount_paid ?? 0) / 100,
-                    currency: invoice.currency?.toUpperCase(),
-                    status: invoice.status,
-                    hostedInvoiceUrl: invoice.hosted_invoice_url,
-                    invoicePdf: invoice.invoice_pdf,
-                    number: invoice.number,
-                  }
-                : null,
-          };
-        } catch (stripeErr: any) {
-          console.warn(
-            "Could not retrieve live Stripe subscription:",
-            stripeErr.message,
-          );
-        }
-      }
+    const invoiceCode = `INV-${1000 + companyIdNum}`;
+    const planInfo = this.getPlanDisplayDetails(subscription.planType);
+    const statusDisplay = this.getStatusDisplay(subscription.status);
 
-      const companyIdNum = Number(subscription.companyId);
-      const subCode = subscription.company?.CMPId
-        ? `SUB-${subscription.company.CMPId.replace(/\D/g, "").slice(0, 4) || 1000 + companyIdNum}`
-        : `SUB-${1000 + companyIdNum}`;
-
-      const invoiceCode = `INV-${1000 + companyIdNum}`;
-      const planInfo = this.getPlanDisplayDetails(subscription.planType);
-      const statusDisplay = this.getStatusDisplay(subscription.status);
-
-      const startDate = subscription.currentPeriodStart
-        ? new Date(subscription.currentPeriodStart).toISOString().split("T")[0]
-        : subscription.createdAt
-          ? new Date(subscription.createdAt).toISOString().split("T")[0]
-          : null;
-
-      const renewalEndDate = subscription.currentPeriodEnd
-        ? new Date(subscription.currentPeriodEnd).toISOString().split("T")[0]
+    const startDate = subscription.currentPeriodStart
+      ? new Date(subscription.currentPeriodStart).toISOString().split("T")[0]
+      : subscription.createdAt
+        ? new Date(subscription.createdAt).toISOString().split("T")[0]
         : null;
 
-      const invoice = stripeDetails?.latestInvoice;
-      const isInvoiceConnected = Boolean(
-        invoice?.hostedInvoiceUrl || invoice?.invoicePdf,
-      );
-      const invoiceLinkText = isInvoiceConnected
-        ? invoice.hostedInvoiceUrl || invoice.invoicePdf
-        : "Provider invoice link not connected";
+    const renewalEndDate = subscription.currentPeriodEnd
+      ? new Date(subscription.currentPeriodEnd).toISOString().split("T")[0]
+      : null;
 
-      return {
-        success: true,
-        statusCode: 200,
-        message: "Subscription details fetched successfully",
-        data: {
-          ...formatted,
+    const invoice = stripeDetails?.latestInvoice;
 
-          // Modal Header Section
-          subscriptionCode: subCode,
-          code: subCode,
-          title: "Subscription details",
-          role: "Company Administrator",
-          contactRole: "Company Administrator",
-          contactSubtitle: `Company Administrator · ${subscription.company?.email || ""}`,
-          contactInfo: `Company Administrator · ${subscription.company?.email || ""}`,
+    // Use actual Stripe paid invoice amount when invoice is paid
+    let actualAmount = formatted.amount;
+    let actualCurrency = formatted.billing.currency;
 
-          // Modal Grid Cards
-          subscriptionPlan: planInfo.planName,
-          planName: planInfo.planName,
-          billingCycle: planInfo.billingCycle,
-          subscriptionAmount: planInfo.priceDisplay,
-          amountFormatted: planInfo.priceDisplay,
-          startDate,
-          currentPeriodStart: startDate,
-          renewalDate: renewalEndDate,
-          endDate: renewalEndDate,
-          renewalEndDate,
-          currentPeriodEnd: renewalEndDate,
+    if (invoice?.status === "paid") {
+      actualAmount = invoice.amountPaid;
+      actualCurrency = invoice.currency || actualCurrency;
+    }
 
-          // Modal Billing references
-          billingReferences: {
-            invoiceNumber: invoice?.number || invoiceCode,
-            invoiceReference: "Invoice / receipt reference",
-            invoiceUrl: invoice?.hostedInvoiceUrl || null,
-            invoicePdf: invoice?.invoicePdf || null,
-            isConnected: isInvoiceConnected,
-            linkText: invoiceLinkText,
-            displayText: invoiceLinkText,
-            statusText: isInvoiceConnected
-              ? "Connected"
-              : "Provider invoice link not connected",
-          },
+    let actualPriceDisplay = formatted.plan.priceDisplay;
+
+    try {
+      actualPriceDisplay = new Intl.NumberFormat("en-US", {
+        style: "currency",
+        currency: actualCurrency,
+      }).format(actualAmount);
+    } catch {
+      // Keep existing display value if currency formatting fails
+    }
+
+    const isInvoiceConnected = Boolean(
+      invoice?.hostedInvoiceUrl || invoice?.invoicePdf,
+    );
+
+    const invoiceLinkText = isInvoiceConnected
+      ? invoice.hostedInvoiceUrl || invoice.invoicePdf
+      : "Provider invoice link not connected";
+
+    return {
+      success: true,
+      statusCode: 200,
+      message: "Subscription details fetched successfully",
+      data: {
+        ...formatted,
+
+        // Override amount-related fields with actual Stripe paid amount
+        plan: {
+          ...formatted.plan,
+          amount: actualAmount,
+          currency: actualCurrency,
+          priceDisplay: actualPriceDisplay,
+        },
+        billing: {
+          ...formatted.billing,
+          amount: actualAmount,
+          currency: actualCurrency,
+          amountFormatted: actualPriceDisplay,
+          display: `${actualPriceDisplay} ${formatted.billing.intervalFormatted}`,
+        },
+        amount: actualAmount,
+        billingAmount: actualPriceDisplay,
+
+        // Modal Header Section
+        subscriptionCode: subCode,
+        code: subCode,
+        title: "Subscription details",
+        role: "Company Administrator",
+        contactRole: "Company Administrator",
+        contactSubtitle: `Company Administrator · ${subscription.company?.email || ""}`,
+        contactInfo: `Company Administrator · ${subscription.company?.email || ""}`,
+
+        // Modal Grid Cards
+        subscriptionPlan: planInfo.planName,
+        planName: planInfo.planName,
+        billingCycle: planInfo.billingCycle,
+        subscriptionAmount: actualPriceDisplay,
+        amountFormatted: actualPriceDisplay,
+        startDate,
+        currentPeriodStart: startDate,
+        renewalDate: renewalEndDate,
+        endDate: renewalEndDate,
+        renewalEndDate,
+        currentPeriodEnd: renewalEndDate,
+
+        // Modal Billing references
+        billingReferences: {
           invoiceNumber: invoice?.number || invoiceCode,
           invoiceReference: "Invoice / receipt reference",
           invoiceUrl: invoice?.hostedInvoiceUrl || null,
           invoicePdf: invoice?.invoicePdf || null,
-          isInvoiceConnected,
-          invoiceStatusText: invoiceLinkText,
-
-          // Modal Administrative status preview
-          administrativeStatus: statusDisplay,
-          administrativeStatusValue: subscription.status,
-          allowedStatuses: [
-            { label: "Active", value: "ACTIVE" },
-            { label: "Pending", value: "PENDING" },
-            { label: "Past due", value: "PAST_DUE" },
-            { label: "Canceled", value: "CANCELLED" },
-            { label: "Expired", value: "FAILED" },
-          ],
-
-          projects:
-            (subscription.company as any)?.projects?.map((p: any) => ({
-              id: p.id.toString(),
-              uuid: p.uuid,
-              projectName: p.projectName,
-              clientName: p.clientName,
-              status: p.status,
-              startDate: p.startDate,
-              endDate: p.endDate,
-              createdAt: p.createdAt,
-            })) || [],
-          stripeDetails,
+          isConnected: isInvoiceConnected,
+          linkText: invoiceLinkText,
+          displayText: invoiceLinkText,
+          statusText: isInvoiceConnected
+            ? "Connected"
+            : "Provider invoice link not connected",
         },
-      };
-    } catch (error: any) {
-      if (error instanceof CustomError) throw error;
-      throw new CustomError(
-        error.message || "Failed to fetch subscription details",
-        500,
-        "Subscription details fetch failed",
-      );
-    }
+        invoiceNumber: invoice?.number || invoiceCode,
+        invoiceReference: "Invoice / receipt reference",
+        invoiceUrl: invoice?.hostedInvoiceUrl || null,
+        invoicePdf: invoice?.invoicePdf || null,
+        isInvoiceConnected,
+        invoiceStatusText: invoiceLinkText,
+
+        // Modal Administrative status preview
+        administrativeStatus: statusDisplay,
+        administrativeStatusValue: subscription.status,
+        allowedStatuses: [
+          { label: "Active", value: "ACTIVE" },
+          { label: "Pending", value: "PENDING" },
+          { label: "Past due", value: "PAST_DUE" },
+          { label: "Canceled", value: "CANCELLED" },
+          { label: "Expired", value: "FAILED" },
+        ],
+
+        projects:
+          (subscription.company as any)?.projects?.map((p: any) => ({
+            id: p.id.toString(),
+            uuid: p.uuid,
+            projectName: p.projectName,
+            clientName: p.clientName,
+            status: p.status,
+            startDate: p.startDate,
+            endDate: p.endDate,
+            createdAt: p.createdAt,
+          })) || [],
+
+        stripeDetails,
+      },
+    };
+  } catch (error: any) {
+    if (error instanceof CustomError) throw error;
+
+    throw new CustomError(
+      error.message || "Failed to fetch subscription details",
+      500,
+      "Subscription details fetch failed",
+    );
   }
+}
+
 
   async updateAdminSubscriptionStatus(
     identifier: string,
