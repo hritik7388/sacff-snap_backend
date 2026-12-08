@@ -80,6 +80,12 @@ router.post(
     subscriptionController.createPrinterCheckoutSession.bind(subscriptionController)
 );
 
+router.post(
+  "/stripeWebhook",
+  express.raw({ type: "application/json" }),
+  subscriptionController.handleStripeWebhook.bind(subscriptionController),
+);
+
 export default router;
 
 

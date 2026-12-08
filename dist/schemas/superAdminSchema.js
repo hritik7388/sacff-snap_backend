@@ -75,6 +75,7 @@ exports.changeQuestionnaireStatusSchema = zod_1.default.object({
     status: zod_1.default.enum(["ACTIVE", "INACTIVE", "SUSPENDED"]),
 });
 exports.addNewCompanySchema = zod_1.default.object({
+    company_name: zod_1.default.string().min(1, "Company Name is required"),
     name: zod_1.default.string().min(1, "Company Name is required"),
     email: zod_1.default.string().email("Invalid email format").min(1, "Email is required"),
     image: zod_1.default.string(),
@@ -89,9 +90,7 @@ exports.addNewCompanySchema = zod_1.default.object({
     longitude: zod_1.default.number().optional(),
 });
 exports.addPrinterSchema = zod_1.default.object({
-    images: zod_1.default
-        .array(zod_1.default.string().min(1, "Printer image is required"))
-        .min(1, "At least one printer image is required"),
+    image: zod_1.default.string().min(1, "Printer image is required"),
     name: zod_1.default.string().min(1, "Printer name is required"),
     model: zod_1.default.string().optional(),
     price: zod_1.default.number().min(0, "Price cannot be negative"),
@@ -102,10 +101,7 @@ exports.addPrinterSchema = zod_1.default.object({
 // UPDATE PRINTER
 exports.updatePrinterSchema = zod_1.default
     .object({
-    images: zod_1.default
-        .array(zod_1.default.string().min(1, "Printer image is required"))
-        .min(1, "At least one printer image is required")
-        .optional(),
+    image: zod_1.default.string().min(1, "Printer image is required").optional(),
     name: zod_1.default.string().min(1, "Printer name is required").optional(),
     model: zod_1.default.string().optional(),
     price: zod_1.default.number().min(0, "Price cannot be negative").optional(),

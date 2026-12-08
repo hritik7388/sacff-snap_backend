@@ -667,59 +667,90 @@
     </span>
         </div>
 
-        <!-- Incomplete Items & Note Area Side by Side -->
-        <div class="incomplete-note-row">
-            <!-- Left: Incomplete Items list with checkboxes -->
-            <div class="incomplete-items-col">
-                <div class="incomplete-heading">Incomplete Items</div>
-              <div class="incomplete-items-box">
+<!-- Incomplete Items & Note Area Side by Side -->
+<div class="incomplete-note-row">
+    <!-- Left: Incomplete Items list with checkboxes -->
+    <div class="incomplete-items-col">
+        <div class="incomplete-heading">Incomplete Items</div>
 
-            <div class="incomplete-item">
-                <div class="black-checkbox">
-                    ${data.handRail ? checkedIcon : ""}
-                </div>
-                <span>Hand Rails</span>
-            </div>
+        <div class="incomplete-items-box">
 
-            <div class="incomplete-item">
-                <div class="black-checkbox">
-                    ${data.midRail ? checkedIcon : ""}
-                </div>
-                <span>Mid Rails</span>
-            </div>
+            ${
+                data.handRail
+                    ? `
+                    <div class="incomplete-item">
+                        <div class="black-checkbox">
+                            ${checkedIcon}
+                        </div>
+                        <span>Hand Rails</span>
+                    </div>
+                    `
+                    : ""
+            }
 
-            <div class="incomplete-item">
-                <div class="black-checkbox">
-                    ${data.platform ? checkedIcon : ""}
-                </div>
-                <span>Decking</span>
-            </div>
+            ${
+                data.midRail
+                    ? `
+                    <div class="incomplete-item">
+                        <div class="black-checkbox">
+                            ${checkedIcon}
+                        </div>
+                        <span>Mid Rails</span>
+                    </div>
+                    `
+                    : ""
+            }
 
-            <div class="incomplete-item">
-                <div class="black-checkbox">
-                    ${data.ladder ? checkedIcon : ""}
-                </div>
-                <span>Ladder</span>
-            </div>
+            ${
+                data.platform
+                    ? `
+                    <div class="incomplete-item">
+                        <div class="black-checkbox">
+                            ${checkedIcon}
+                        </div>
+                        <span>Decking</span>
+                    </div>
+                    `
+                    : ""
+            }
 
-            <div class="incomplete-item">
-                <div class="black-checkbox">
-                    ${data.toeBoard ? checkedIcon : ""}
-                </div>
-                <span>Other head knockers</span>
-            </div>
+            ${
+                data.ladder
+                    ? `
+                    <div class="incomplete-item">
+                        <div class="black-checkbox">
+                            ${checkedIcon}
+                        </div>
+                        <span>Ladder</span>
+                    </div>
+                    `
+                    : ""
+            }
+
+            ${
+                data.toeBoard
+                    ? `
+                    <div class="incomplete-item">
+                        <div class="black-checkbox">
+                            ${checkedIcon}
+                        </div>
+                        <span>Other head knockers</span>
+                    </div>
+                    `
+                    : ""
+            }
 
         </div>
-            </div>
+    </div>
 
-            <!-- Right: Note Box -->
-            <div class="note-box">
-                <div class="note-label-cell">Note</div>
-                <div class="note-content-cell">
-                    <p class="note-content-text">${data.note}</p>
-                </div>
-            </div>
+    <!-- Right: Note Box -->
+    <div class="note-box">
+        <div class="note-label-cell">Note</div>
+        <div class="note-content-cell">
+            <p class="note-content-text">${data.note}</p>
         </div>
+    </div>
+</div>
 
         <!-- Heavy bar above footer -->
         <div class="heavy-bar-footer"></div>
@@ -735,9 +766,7 @@
                     <div class="contact-row-label">PHONE</div>
                   <div class="contact-row-val">${data.clientMobile?.replace(/\D/g, "").replace(/^(\d{3})(\d{3})(\d{4})$/, "($1) $2-$3") || ""}</div>
                     <div class="contact-row-label">Radio Channel</div>
-                    <div class="contact-channel-space"></div>
-
-                    <div class="contact-osha-text">Ref: OSHA 29 CFR 1926.451 & ANSI A10.8</div>
+                    <div class="contact-channel-space"></div> 
                 </div>
                 <a href="https://www.scaffsnapp.com" target="_blank" rel="noopener noreferrer" class="footer-website-link">www.scaffsnapp.com</a>
             </div>

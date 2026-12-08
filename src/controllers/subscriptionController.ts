@@ -180,4 +180,28 @@ export class SubscriptionController {
         next(error);
     }
 }
+
+
+
+async handleStripeWebhook(
+  req: Request,
+  res: Response, 
+  next: Function
+) {
+  try {
+    const signature = req.headers["stripe-signature"];
+
+ 
+
+    const result = await subscriptionService.handleStripeWebhook(
+      req.body as Buffer,
+      String(signature),
+    );
+
+    return res.status(200).json(result);
+  } catch (error) { 
+    next(error);
+  }
+}
+
 }

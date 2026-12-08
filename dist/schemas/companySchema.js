@@ -20,6 +20,7 @@ exports.companyRegisterSchema = zod_1.z.object({
 exports.companyUpdateSchema = zod_1.z.object({
     id: zod_1.z.number(),
     name: zod_1.z.string().optional(),
+    company_name: zod_1.z.string().optional(),
     email: zod_1.z.string().optional(),
     image: zod_1.z.string().optional(),
     address: zod_1.z.string().min(1, "Address is required").optional(),

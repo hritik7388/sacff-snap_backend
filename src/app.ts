@@ -50,11 +50,15 @@ app.use("/uploads", express.static(path.join(process.cwd(), "uploads")));
 
 app.use(morgan("dev"));
 app.use((req, res, next) => {
-    if (req.originalUrl.startsWith("/api/v1/subscription/webhook")) {
-        next();
-    } else {
-        express.json()(req, res, next);
-    }
+  const isStripeWebhook =
+    req.originalUrl.startsWith("/api/v1/subscription/webhook") ||
+       req.originalUrl.startsWith("/api/v1/subscription/stripeWebhook");
+
+  if (isStripeWebhook) {
+    return next();
+  }
+
+  express.json()(req, res, next);
 });
 
 

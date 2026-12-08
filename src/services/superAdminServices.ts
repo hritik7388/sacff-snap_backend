@@ -1141,9 +1141,7 @@ export class superAdminServices {
         },
       });
 
-      const html = companyAddTemplate( 
-        
-        
+      const html = companyAddTemplate(
         newCompany.name,
         newCompany.user_type,
         newCompany.email,

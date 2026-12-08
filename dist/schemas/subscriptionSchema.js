@@ -13,11 +13,7 @@ exports.createCheckoutSessionSchema = zod_1.z.object({
         .string()
         .min(8, "Phone number must be at least 8 characters long")
         .max(16, "Phone number cannot exceed 16 characters"),
-    countryCode: zod_1.z
-        .string()
-        .min(1, "Country code is required")
-        .optional()
-        .default("+91"),
+    countryCode: zod_1.z.string().min(1, "Country code is required").optional().default("+91"),
     address: zod_1.z.string().min(1, "Address is required"),
     image: zod_1.z.string().optional(),
     latitude: zod_1.z.number().optional(),

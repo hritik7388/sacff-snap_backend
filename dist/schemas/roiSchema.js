@@ -20,12 +20,7 @@ exports.submitRoiLeadSchema = zod_1.z.object({
     firstName: zod_1.z
         .string()
         .nullable()
-<<<<<<< HEAD
-        .optional()
-        .transform((val) => val && val.trim().length > 0 ? val.trim() : (0, exports.generateGuestUserName)()),
-=======
         .optional(),
->>>>>>> origin/ashish
     email: zod_1.z
         .string()
         .nullable()

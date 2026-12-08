@@ -25,6 +25,12 @@ const templates_1 = require("../helpers/templates");
 const stripe = new stripe_1.default(process.env.STRIPE_SECRET_KEY, {
     apiVersion: "2026-09-30.endive",
 });
+class PrinterInventoryError extends Error {
+    constructor(message) {
+        super(message);
+        this.name = "PrinterInventoryError";
+    }
+}
 // Helper: get Stripe Price IDs dynamically from env with fallback
 function getPriceMap() {
     const monthly = process.env.STRIPE_MONTHLY_PRICE_ID || "price_1UQMopSGvKUyTYwhHvZyZSi6";
@@ -202,17 +208,11 @@ class SubscriptionServices {
                     });
                     stripeCustomerId = customer.id;
                 }
-<<<<<<< HEAD
-                const frontendBaseUrl = (process.env.FRONTEND_URL || "https://dev.d3s2x7qb09zbh7.amplifyapp.com").replace(/\/+$/, "");
-                const successUrl = data.successUrl || `${frontendBaseUrl}/`;
-                const cancelUrl = data.cancelUrl || `${frontendBaseUrl}/pricing?canceled=true`;
-=======
                 const frontendBaseUrl = (process.env.FRONTEND_URL || "http://localhost:3000").replace(/\/+$/, "");
                 const successUrl = data.successUrl ||
                     `${frontendBaseUrl}/subscription/success`;
                 const cancelUrl = data.cancelUrl ||
                     `${frontendBaseUrl}/subscription/cancel`;
->>>>>>> origin/ashish
                 // 3. Create Stripe Checkout Session
                 const session = yield stripe.checkout.sessions.create({
                     customer: stripeCustomerId,
@@ -1510,8 +1510,8 @@ class SubscriptionServices {
                 // 3. Calculate amounts from trusted printer prices. The checkout
                 // DTO does not include client-supplied subtotal, shipping, or tax.
                 const subtotalCents = calculatedSubtotal;
-                const shippingCents = 0;
-                const taxCents = 0;
+                const shippingCents = 2500;
+                const taxCents = 774;
                 const totalCents = subtotalCents + shippingCents + taxCents;
                 // 5. Prepare shipping information
                 const shipping = data.sameAsBilling ? data.billing : data.shipping;
@@ -1557,28 +1557,6 @@ class SubscriptionServices {
                     },
                 });
                 createdOrderId = order.id;
-                // Decrease printer quantity
-                yield prismaClient_1.default.$transaction((tx) => __awaiter(this, void 0, void 0, function* () {
-                    for (const item of orderItems) {
-                        const updatedPrinter = yield tx.printer.updateMany({
-                            where: {
-                                id: item.printerId,
-                                status: "ACTIVE",
-                                quantity: {
-                                    gte: item.quantity,
-                                },
-                            },
-                            data: {
-                                quantity: {
-                                    decrement: item.quantity,
-                                },
-                            },
-                        });
-                        if (updatedPrinter.count === 0) {
-                            throw new customError_1.CustomError(`Insufficient stock for ${item.productName}`, 400, "Insufficient inventory");
-                        }
-                    }
-                }));
                 // 8. Prepare Stripe products
                 const lineItems = orderItems.map((item) => {
                     var _a;
@@ -1598,6 +1576,7 @@ class SubscriptionServices {
                         quantity: item.quantity,
                     };
                 });
+                // 9. Add shipping charges
                 // 9. Add shipping charges
                 if (shippingCents > 0) {
                     lineItems.push({
@@ -1764,6 +1743,257 @@ class SubscriptionServices {
                 }
                 throw new customError_1.CustomError(error.message, 500, "Failed to create printer checkout session");
             }
+        });
+    }
+    handlePrinterWebhook(rawBody, signature) {
+        return __awaiter(this, void 0, void 0, function* () {
+            let event;
+            // 1. Verify Stripe webhook signature
+            const webhookSecret = process.env.STRIPE_PRINTER_WEBHOOK_SECRET;
+            if (!webhookSecret) {
+                throw new Error("STRIPE_PRINTER_WEBHOOK_SECRET is not configured");
+            }
+            try {
+                event = stripe.webhooks.constructEvent(rawBody, signature, webhookSecret);
+            }
+            catch (error) {
+                console.error("[Printer Webhook] Signature verification failed:", error.message);
+                throw new customError_1.CustomError("Invalid Stripe webhook signature", 400, "Webhook signature verification failed");
+            }
+            console.log("[Printer Webhook] Event received:", event.type);
+            // 2. Get Payment Intent ID
+            const getPaymentIntentId = (paymentIntent) => {
+                if (typeof paymentIntent === "string") {
+                    return paymentIntent;
+                }
+                if (paymentIntent && typeof paymentIntent === "object") {
+                    return paymentIntent.id;
+                }
+                return null;
+            };
+            // 3. Validate printer order metadata
+            const getPrinterOrderId = (session) => {
+                var _a;
+                if (((_a = session.metadata) === null || _a === void 0 ? void 0 : _a.orderType) !== "PRINTER_ORDER") {
+                    return null;
+                }
+                const orderId = session.metadata.orderId;
+                if (!orderId || !/^\d+$/.test(orderId)) {
+                    throw new Error("Invalid printer order ID in Stripe metadata");
+                }
+                return BigInt(orderId);
+            };
+            // 4. Successful payment events
+            if (event.type === "checkout.session.completed" ||
+                event.type === "checkout.session.async_payment_succeeded") {
+                const session = event.data.object;
+                const orderDbId = getPrinterOrderId(session);
+                // Ignore other checkout types
+                if (!orderDbId) {
+                    return {
+                        received: true,
+                        message: "Ignored non-printer checkout event",
+                        stockDeducted: false,
+                    };
+                }
+                // IMPORTANT:
+                // Payment must be confirmed as PAID by Stripe.
+                // No deduction for unpaid checkout sessions.
+                if (session.payment_status !== "paid") {
+                    console.log("[Printer Webhook] Payment not completed. Stock unchanged:", session.id);
+                    return {
+                        received: true,
+                        message: "Payment is not completed. Stock unchanged.",
+                        stockDeducted: false,
+                    };
+                }
+                const paymentIntentId = getPaymentIntentId(session.payment_intent);
+                try {
+                    const result = yield prismaClient_1.default.$transaction((tx) => __awaiter(this, void 0, void 0, function* () {
+                        // 5. Claim this order exactly once.
+                        // Only PENDING order can be processed.
+                        const claimedOrder = yield tx.printerOrder.updateMany({
+                            where: {
+                                id: orderDbId,
+                                status: "PENDING",
+                                stripeSessionId: session.id,
+                            },
+                            data: {
+                                status: "PAID",
+                                stripePaymentIntentId: paymentIntentId,
+                            },
+                        });
+                        // Duplicate webhook or already processed order.
+                        // Do not deduct quantity again.
+                        if (claimedOrder.count === 0) {
+                            return {
+                                processed: false,
+                                message: "Order already processed or not eligible",
+                            };
+                        }
+                        // 6. Fetch order items and their saved quantities
+                        const order = yield tx.printerOrder.findUnique({
+                            where: {
+                                id: orderDbId,
+                            },
+                            include: {
+                                items: true,
+                            },
+                        });
+                        if (!order) {
+                            throw new Error(`Printer order not found: ${orderDbId.toString()}`);
+                        }
+                        if (order.items.length === 0) {
+                            throw new Error(`No items found for printer order: ${order.orderNumber}`);
+                        }
+                        // 7. Deduct stock only after payment is PAID
+                        for (const item of order.items) {
+                            if (!item.printerId) {
+                                throw new PrinterInventoryError(`Printer ID missing for order item ${item.id}`);
+                            }
+                            if (item.quantity <= 0) {
+                                throw new PrinterInventoryError(`Invalid quantity for order item ${item.id}`);
+                            }
+                            // Atomic deduction:
+                            // Deduct only if printer is ACTIVE
+                            // and sufficient stock is available.
+                            const updatedPrinter = yield tx.printer.updateMany({
+                                where: {
+                                    id: item.printerId,
+                                    status: "ACTIVE",
+                                    quantity: {
+                                        gte: item.quantity,
+                                    },
+                                },
+                                data: {
+                                    quantity: {
+                                        decrement: item.quantity,
+                                    },
+                                },
+                            });
+                            if (updatedPrinter.count === 0) {
+                                throw new PrinterInventoryError(`Insufficient stock for printer ID ${item.printerId.toString()}. Requested quantity: ${item.quantity}`);
+                            }
+                            console.log(`[Printer Webhook] Deducted ${item.quantity} quantity from printer ${item.printerId.toString()}`);
+                        }
+                        return {
+                            processed: true,
+                            orderNumber: order.orderNumber,
+                        };
+                    }), {
+                        maxWait: 10000,
+                        timeout: 20000,
+                    });
+                    // 8. Duplicate event / already processed order
+                    if (!result.processed) {
+                        console.log("[Printer Webhook] Skipped:", result.message);
+                        return {
+                            received: true,
+                            message: result.message,
+                            stockDeducted: false,
+                        };
+                    }
+                    console.log("[Printer Webhook] Order PAID and inventory deducted:", result.orderNumber);
+                    return {
+                        received: true,
+                        message: "Payment successful. Order marked PAID and stock deducted.",
+                        orderNumber: result.orderNumber,
+                        stockDeducted: true,
+                    };
+                }
+                catch (error) {
+                    console.error("[Printer Webhook] Payment/inventory processing error:", error);
+                    // Transaction rollback means:
+                    // - PAID status is rolled back
+                    // - All quantity deductions are rolled back
+                    if (error instanceof PrinterInventoryError) {
+                        // Payment succeeded but inventory was insufficient.
+                        // Mark separately for manual review/refund.
+                        yield prismaClient_1.default.printerOrder.updateMany({
+                            where: {
+                                id: orderDbId,
+                                status: "PENDING",
+                                stripeSessionId: session.id,
+                            },
+                            data: {
+                                status: "INVENTORY_ISSUE",
+                                stripePaymentIntentId: paymentIntentId,
+                            },
+                        });
+                        console.error(`[Printer Webhook] INVENTORY ISSUE. Manual review/refund required. Order ID: ${orderDbId.toString()}`);
+                        return {
+                            received: true,
+                            message: "Payment received, but inventory issue occurred. Manual review required.",
+                            stockDeducted: false,
+                        };
+                    }
+                    // Unexpected database errors should reach Stripe
+                    // so Stripe can retry the webhook.
+                    throw error;
+                }
+            }
+            // 9. Checkout expired
+            if (event.type === "checkout.session.expired") {
+                const session = event.data.object;
+                const orderDbId = getPrinterOrderId(session);
+                if (!orderDbId) {
+                    return {
+                        received: true,
+                        message: "Ignored non-printer checkout event",
+                        stockDeducted: false,
+                    };
+                }
+                yield prismaClient_1.default.printerOrder.updateMany({
+                    where: {
+                        id: orderDbId,
+                        stripeSessionId: session.id,
+                        status: "PENDING",
+                    },
+                    data: {
+                        status: "EXPIRED",
+                    },
+                });
+                console.log("[Printer Webhook] Checkout expired:", orderDbId.toString());
+                return {
+                    received: true,
+                    message: "Checkout expired. Stock unchanged.",
+                    stockDeducted: false,
+                };
+            }
+            // 10. Asynchronous payment failed
+            if (event.type === "checkout.session.async_payment_failed") {
+                const session = event.data.object;
+                const orderDbId = getPrinterOrderId(session);
+                if (!orderDbId) {
+                    return {
+                        received: true,
+                        message: "Ignored non-printer checkout event",
+                        stockDeducted: false,
+                    };
+                }
+                yield prismaClient_1.default.printerOrder.updateMany({
+                    where: {
+                        id: orderDbId,
+                        stripeSessionId: session.id,
+                        status: "PENDING",
+                    },
+                    data: {
+                        status: "FAILED",
+                    },
+                });
+                console.log("[Printer Webhook] Payment failed:", orderDbId.toString());
+                return {
+                    received: true,
+                    message: "Payment failed. Stock unchanged.",
+                    stockDeducted: false,
+                };
+            }
+            // 11. Ignore other Stripe events
+            return {
+                received: true,
+                message: `Event ${event.type} ignored`,
+                stockDeducted: false,
+            };
         });
     }
 }

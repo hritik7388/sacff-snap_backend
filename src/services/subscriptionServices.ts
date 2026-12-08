@@ -1793,8 +1793,8 @@ export class SubscriptionServices {
       // 3. Calculate amounts from trusted printer prices. The checkout
       // DTO does not include client-supplied subtotal, shipping, or tax.
       const subtotalCents = calculatedSubtotal;
-      const shippingCents = 0;
-      const taxCents = 0;
+      const shippingCents = 2500;
+      const taxCents = 774;
       const totalCents = subtotalCents + shippingCents + taxCents;
 
       // 5. Prepare shipping information
@@ -1852,32 +1852,7 @@ export class SubscriptionServices {
       createdOrderId = order.id;
 
       // Decrease printer quantity
-      await prisma.$transaction(async (tx) => {
-        for (const item of orderItems) {
-          const updatedPrinter = await tx.printer.updateMany({
-            where: {
-              id: item.printerId,
-              status: "ACTIVE",
-              quantity: {
-                gte: item.quantity,
-              },
-            },
-            data: {
-              quantity: {
-                decrement: item.quantity,
-              },
-            },
-          });
-
-          if (updatedPrinter.count === 0) {
-            throw new CustomError(
-              `Insufficient stock for ${item.productName}`,
-              400,
-              "Insufficient inventory",
-            );
-          }
-        }
-      });
+  
 
       // 8. Prepare Stripe products
       const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] =
@@ -1901,32 +1876,33 @@ export class SubscriptionServices {
         });
 
       // 9. Add shipping charges
-      if (shippingCents > 0) {
-        lineItems.push({
-          price_data: {
-            currency: "usd",
-            product_data: {
-              name: "Shipping Charges",
-            },
-            unit_amount: shippingCents,
-          },
-          quantity: 1,
-        });
-      }
+   // 9. Add shipping charges
+if (shippingCents > 0) {
+  lineItems.push({
+    price_data: {
+      currency: "usd",
+      product_data: {
+        name: "Shipping Charges",
+      },
+      unit_amount: shippingCents,
+    },
+    quantity: 1,
+  });
+}
 
-      // 10. Add tax
-      if (taxCents > 0) {
-        lineItems.push({
-          price_data: {
-            currency: "usd",
-            product_data: {
-              name: "Estimated Tax",
-            },
-            unit_amount: taxCents,
-          },
-          quantity: 1,
-        });
-      }
+// 10. Add tax
+if (taxCents > 0) {
+  lineItems.push({
+    price_data: {
+      currency: "usd",
+      product_data: {
+        name: "Estimated Tax",
+      },
+      unit_amount: taxCents,
+    },
+    quantity: 1,
+  });
+}
 
       const frontendBaseUrl = (
         process.env.FRONTEND_URL || "https://dev.d3s2x7qb09zbh7.amplifyapp.com"
@@ -2111,4 +2087,188 @@ export class SubscriptionServices {
       );
     }
   }
+
+
+
+async handleStripeWebhook(payload: Buffer, signature: string) {
+  let event: Stripe.Event;
+
+  try {
+    event = stripe.webhooks.constructEvent(
+      payload,
+      signature,
+      process.env.STRIPE_WEBHOOK_SECRET_PRINTER!,
+    );
+  } catch (error: any) {
+    console.error(
+      "[Printer Webhook] Signature verification failed:",
+      error.message,
+    );
+
+    throw new CustomError(
+      "Invalid Stripe webhook signature",
+      400,
+      "INVALID_STRIPE_SIGNATURE",
+    );
+  }
+
+  console.log("[Printer Webhook] Event received:", event.type);
+
+  switch (event.type) {
+    case "checkout.session.completed":
+    case "checkout.session.async_payment_succeeded": {
+      const session = event.data.object as Stripe.Checkout.Session;
+
+      console.log("[Printer Webhook] Session:", session.id);
+      console.log("[Printer Webhook] Metadata:", session.metadata);
+      console.log("[Printer Webhook] Payment status:", session.payment_status);
+
+      if (session.metadata?.orderType !== "PRINTER_ORDER") {
+        console.log("[Printer Webhook] Not a printer order. Skipping.");
+        break;
+      }
+
+      if (session.payment_status !== "paid") {
+        console.log("[Printer Webhook] Payment not completed. Skipping.");
+        break;
+      }
+
+      await this.handlePrinterOrderPayment(session);
+      break;
+    }
+
+    default:
+      console.log("[Printer Webhook] Event ignored:", event.type);
+      break;
+  }
+
+  return {
+    success: true,
+    message: "Printer webhook processed successfully",
+  };
+}
+
+  // ─── 2. Handle Successful Printer Payment ──────────────────────────
+// ─── Handle Successful Printer Payment & Deduct Inventory ───
+async handlePrinterOrderPayment(
+  session: Stripe.Checkout.Session
+) {
+  const orderId = session.metadata?.orderId;
+
+  if (!orderId || !/^\d+$/.test(orderId)) {
+    throw new CustomError(
+      "Valid printer order ID is missing",
+      400,
+      "ORDER_ID_MISSING",
+    );
+  }
+
+  // Payment must be successful
+  if (session.payment_status !== "paid") {
+    console.log("[Printer Webhook] Payment is not paid. Skipping.");
+    return;
+  }
+
+  await prisma.$transaction(async (tx) => {
+    // 1. Fetch order
+    const order = await tx.printerOrder.findUnique({
+      where: {
+        id: BigInt(orderId),
+      },
+      include: {
+        items: true,
+      },
+    });
+
+    if (!order) {
+      throw new CustomError(
+        "Printer order not found",
+        404,
+        "ORDER_NOT_FOUND",
+      );
+    }
+
+    // 2. Prevent duplicate deduction
+    if (order.status === "PAID") {
+      console.log(
+        "[Printer Webhook] Order already paid:",
+        order.orderNumber,
+      );
+      return;
+    }
+
+    if (order.status !== "PENDING") {
+      console.log(
+        "[Printer Webhook] Order is not pending:",
+        order.status,
+      );
+      return;
+    }
+
+    // 3. Mark order as PAID only once
+    const paidOrder = await tx.printerOrder.updateMany({
+      where: {
+        id: order.id,
+        status: "PENDING",
+      },
+      data: {
+        status: "PAID",
+        stripePaymentIntentId:
+          typeof session.payment_intent === "string"
+            ? session.payment_intent
+            : null,
+      },
+    });
+
+    if (paidOrder.count === 0) {
+      return;
+    }
+
+    // 4. Deduct printer quantity only after successful payment
+    for (const item of order.items) {
+      if (item.printerId === null) {
+        throw new CustomError(
+          "Printer ID is missing in order item",
+          400,
+          "PRINTER_ID_MISSING",
+        );
+      }
+
+      const updatedPrinter = await tx.printer.updateMany({
+        where: {
+          id: item.printerId,
+          status: "ACTIVE",
+          quantity: {
+            gte: item.quantity,
+          },
+        },
+        data: {
+          quantity: {
+            decrement: item.quantity,
+          },
+        },
+      });
+
+      if (updatedPrinter.count === 0) {
+        throw new CustomError(
+          `Insufficient stock for printer ID ${item.printerId}`,
+          400,
+          "INSUFFICIENT_INVENTORY",
+        );
+      }
+    }
+
+    console.log(
+      "[Printer Webhook] Payment successful and inventory deducted:",
+      order.orderNumber,
+    );
+  });
+
+  return {
+    success: true,
+    message: "Printer order paid and inventory deducted successfully",
+  };
+}
+
+
 }

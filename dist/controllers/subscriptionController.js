@@ -203,5 +203,31 @@ class SubscriptionController {
             }
         });
     }
+    handlePrinterWebhook(req, res, next) {
+        return __awaiter(this, void 0, void 0, function* () {
+            try {
+                const signature = req.headers["stripe-signature"];
+                if (!signature || Array.isArray(signature)) {
+                    res.status(400).json({
+                        success: false,
+                        message: "Missing or invalid Stripe signature",
+                    });
+                    return;
+                }
+                if (!Buffer.isBuffer(req.body)) {
+                    res.status(400).json({
+                        success: false,
+                        message: "Invalid webhook body. Raw request body is required.",
+                    });
+                    return;
+                }
+                const result = yield subscriptionService.handlePrinterWebhook(req.body, signature);
+                res.status(200).json(Object.assign({ success: true }, result));
+            }
+            catch (error) {
+                next(error);
+            }
+        });
+    }
 }
 exports.SubscriptionController = SubscriptionController;

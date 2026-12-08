@@ -153,6 +153,7 @@ class CompanyServices {
                         id: companyData.id,
                     },
                     data: {
+                        company_name: data.company_name,
                         name: data.name,
                         email: data.email,
                         address: data.address,
@@ -539,6 +540,7 @@ class CompanyServices {
                         isVerified: false
                     }
                 });
+                console.log("otp===================>>>", otp);
                 const html = (0, templates_1.otpTemplate)(user.name, emailOTP.otp.toString());
                 console.log("html==================>>>>>", html);
                 const sendmails = yield (0, utils_1.sendMail)(user.email, "Scaff Snap - OTP Verification", html);

@@ -52,4 +52,5 @@ router.get("/session/:sessionId", subscriptionController.getSessionDetails.bind(
  */
 router.post("/cancel", authMiddleware_1.clientAuthMiddleware, authMiddleware_1.authMiddleware, subscriptionController.cancelSubscription.bind(subscriptionController));
 router.post("/printerCheckout", authMiddleware_1.clientAuthMiddleware, subscriptionController.createPrinterCheckoutSession.bind(subscriptionController));
+router.post("/printer-webhook", subscriptionController.handlePrinterWebhook.bind(subscriptionController));
 exports.default = router;
