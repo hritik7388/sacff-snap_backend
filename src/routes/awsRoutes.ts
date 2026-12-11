@@ -1,6 +1,6 @@
 // src/routes/awsRoutes.ts
 
-import { Router } from "express";
+import { Router, Request, Response } from "express";
 import { awsCredentialController } from "../controllers/awsController";
 
 import { authMiddleware } from "../middlewares/authMiddleware";
@@ -42,6 +42,42 @@ router.put('/readImageUrl', clientAuthMiddleware, awsCredentialRoutes.generateRe
 router.get('/scaffHoldPdf', clientAuthMiddleware, awsCredentialRoutes.scaffHoldPdf.bind(awsCredentialRoutes))
 
 
+
+router.get(
+  "/scaffold-qr",
+  async (
+    req: Request,
+    res: Response,
+  ): Promise<void> => {
+    try {
+      const { scaffId, userType, PJT, requestId } = req.query;
+
+      if (!scaffId || !userType || !PJT || !requestId) {
+        res.status(400).send("Invalid QR code");
+        return;
+      }
+
+      console.log("Scaffold QR scanned:", {
+        scaffId,
+        userType,
+        PJT,
+        requestId,
+      });
+
+      const playStoreUrl =
+        "https://play.google.com/store/apps/details?id=com.domain.scaff_snap";
+
+      res.redirect(302, playStoreUrl);
+    } catch (error) {
+      console.error("Scaffold QR error:", error);
+
+      res.status(500).json({
+        success: false,
+        message: "Unable to process QR code",
+      });
+    }
+  },
+);
 
 
 export default router;

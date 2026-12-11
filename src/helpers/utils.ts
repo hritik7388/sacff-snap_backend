@@ -471,8 +471,8 @@ export const imageGenerator = async (
     // QR URL
     // ======================================================
 
-    const BASE_URL = "https://scaff-snap.onelink.me/1Cvw/uwq12rs8";
-
+    // const BASE_URL = "https://scaff-snap.onelink.me/1Cvw/uwq12rs8";
+ const BASE_URL = "https://api.scaffsnapp.com/api/v1/aws/scaffold-qr";;
     const qrFinalLink =
       `${BASE_URL}?scaffId=${scaffholdDetails.id}` +
       `&userType=${scaffholdDetails.tradesmanUserType}` +
