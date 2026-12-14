@@ -14,76 +14,130 @@ const projectManagerRoutes = new projectManagerController();
  * @desc    login Project Manager
  * @access  Public
  */
-router.post("/login", clientAuthMiddleware, projectManagerRoutes.commonLogin.bind(projectManagerRoutes));
+router.post(
+  "/login",
+  clientAuthMiddleware,
+  projectManagerRoutes.commonLogin.bind(projectManagerRoutes),
+);
 
 /**
  * @route   GET /api/v1/projectManager/getProjectsList
  * @desc    Get list of projects under projectManager's
  * @access  Private (projectManager)
  */
-router.get("/getProjectList", clientAuthMiddleware, authMiddleware, projectManagerRoutes.getProjectList.bind(projectManagerRoutes));
+router.get(
+  "/getProjectList",
+  clientAuthMiddleware,
+  authMiddleware,
+  projectManagerRoutes.getProjectList.bind(projectManagerRoutes),
+);
 /**
  * @route   GET /api/v1/projectManager/getUserDetails
  * @desc    Get list of competent and projectManager's
  * @access  Private (projectManager)
  */
-router.get("/getUserDetails", clientAuthMiddleware, authMiddleware, projectManagerRoutes.getUserDetails.bind(projectManagerRoutes));
+router.get(
+  "/getUserDetails",
+  clientAuthMiddleware,
+  authMiddleware,
+  projectManagerRoutes.getUserDetails.bind(projectManagerRoutes),
+);
 
 /**
  * @route   GET /api/v1/projectManager/getRequestedScaffolds
  * @desc    Get list of competent and projectManager's
  * @access  Private (projectManager)
  */
-router.get("/getRequestedScaffolds", clientAuthMiddleware, authMiddleware, projectManagerRoutes.getRequestedScaffolds.bind(projectManagerRoutes));
+router.get(
+  "/getRequestedScaffolds",
+  clientAuthMiddleware,
+  authMiddleware,
+  projectManagerRoutes.getRequestedScaffolds.bind(projectManagerRoutes),
+);
 
 /**
  * @route   POST /api/v1/projectManager/approveRejectRequest
  * @desc    Approve or Reject ScaffHold Request
  * @access  Private (projectManager)
  */
-router.post("/approveRejectRequest", clientAuthMiddleware, authMiddleware, isProjectManager, projectManagerRoutes.approveRejectRequest.bind(projectManagerRoutes));
+router.post(
+  "/approveRejectRequest",
+  clientAuthMiddleware,
+  authMiddleware,
+  isProjectManager,
+  projectManagerRoutes.approveRejectRequest.bind(projectManagerRoutes),
+);
 
 /**
  * @route   GET /api/v1/projectManager/approveRejectRequest
  * @desc    Approve or Reject ScaffHold Request
  * @access  Private (projectManager)
  */
-router.get("/dashboard", clientAuthMiddleware, authMiddleware, isProjectManager, projectManagerRoutes.dashboard.bind(projectManagerRoutes));
-
+router.get(
+  "/dashboard",
+  clientAuthMiddleware,
+  authMiddleware,
+  isProjectManager,
+  projectManagerRoutes.dashboard.bind(projectManagerRoutes),
+);
 
 /**
  * @route   GET /api/v1/projectManager/scaffholdRequestModifications
  * @desc    Get scaffhold request modifications by tradesman
- * @access  Private 
+ * @access  Private
  */
-router.get('/getAllPendingModification', clientAuthMiddleware, authMiddleware, projectManagerRoutes.getAllPendingModifiedRequestDetails.bind(projectManagerRoutes));
-
+router.get(
+  "/getAllPendingModification",
+  clientAuthMiddleware,
+  authMiddleware,
+  projectManagerRoutes.getAllPendingModifiedRequestDetails.bind(
+    projectManagerRoutes,
+  ),
+);
 
 /** * @route   GET /api/v1/projectManager/myRequests
  * @desc    Get tradesman requests
  * @access  Private projectManager
  */
-router.get('/tradesManPendingRequests', clientAuthMiddleware, authMiddleware, projectManagerRoutes.getPendingTrademanRequestList.bind(projectManagerRoutes));
+router.get(
+  "/tradesManPendingRequests",
+  clientAuthMiddleware,
+  authMiddleware,
+  projectManagerRoutes.getPendingTrademanRequestList.bind(projectManagerRoutes),
+);
 
 /** * @route   GET /api/v1/projectManager/getScaffHoldJobCraft
  * @desc    Get scaffHold jobCrafts
  * @access  Private
  */
-router.get('/getScaffHoldJobCraft', clientAuthMiddleware, authMiddleware, projectManagerRoutes.getScaffHoldJobCraft.bind(projectManagerRoutes));
+router.get(
+  "/getScaffHoldJobCraft",
+  clientAuthMiddleware,
+  authMiddleware,
+  projectManagerRoutes.getScaffHoldJobCraft.bind(projectManagerRoutes),
+);
 
 /** * @route   GET /api/v1/projectManager/getScaffholdRequestsByCreator
  * @desc    Get scaffHold request
  * @access  Private
  */
-router.get('/getScaffholdRequestsByCreator', clientAuthMiddleware, authMiddleware, projectManagerRoutes.getScaffholdRequestsByCreator.bind(projectManagerRoutes));
-
+router.get(
+  "/getScaffholdRequestsByCreator",
+  clientAuthMiddleware,
+  authMiddleware,
+  projectManagerRoutes.getScaffholdRequestsByCreator.bind(projectManagerRoutes),
+);
 
 /**
  * @route   PUT /api/v1/user/updateProfileImage
  * @desc    Update user profile image
  * @access  Private
  */
-router.put('/updateProfileImage', clientAuthMiddleware, authMiddleware, projectManagerRoutes.updateProfileImage.bind(projectManagerRoutes)
+router.put(
+  "/updateProfileImage",
+  clientAuthMiddleware,
+  authMiddleware,
+  projectManagerRoutes.updateProfileImage.bind(projectManagerRoutes),
 );
 
 /**
@@ -91,9 +145,12 @@ router.put('/updateProfileImage', clientAuthMiddleware, authMiddleware, projectM
  * @desc    Update user profile image
  * @access  Private
  */
-router.put('/updateUserProfileImage', clientAuthMiddleware, authMiddleware, projectManagerRoutes.updateUserProfileImage.bind(projectManagerRoutes)
+router.put(
+  "/updateUserProfileImage",
+  clientAuthMiddleware,
+  authMiddleware,
+  projectManagerRoutes.updateUserProfileImage.bind(projectManagerRoutes),
 );
-
 
 /**
  * @route   GET /api/v1/subAdmin/generateProjectJobLink/:PJT
@@ -102,298 +159,220 @@ router.put('/updateUserProfileImage', clientAuthMiddleware, authMiddleware, proj
  */
 
 router.get(
-    "/generateProjectJobLink/:PJT",
-    clientAuthMiddleware,
-    authMiddleware,
-    projectManagerRoutes
-        .generateProjectJobLink
-        .bind(projectManagerRoutes)
+  "/generateProjectJobLink/:PJT",
+  clientAuthMiddleware,
+  authMiddleware,
+  projectManagerRoutes.generateProjectJobLink.bind(projectManagerRoutes),
 );
 
-router.get(
-    "/job/:PJT",
-    async (
-        req: Request,
-        res: Response
-    ): Promise<any> => {
 
-        try {
 
-            // ✅ GET PJT
-            const PJT =
-                req.params.PJT as string;
+router.get("/job/:PJT", async (req: Request, res: Response): Promise<any> => {
+  try {
+    // GET PJT
+    const PJT = req.params.PJT as string;
 
-            console.log("PJT:", PJT);
+    console.log("PJT:", PJT);
 
-            // ✅ FIND PROJECT
-            const project =
-                await prisma.project.findFirst({
-                    where: {
-                        PJT: PJT,
-                    },
-                });
+    // FIND PROJECT
+    const project = await prisma.project.findFirst({
+      where: {
+        PJT: PJT,
+      },
+    });
 
-            // ✅ PROJECT NOT FOUND
-            if (!project) {
+    // PROJECT NOT FOUND
+    if (!project) {
+      return res.status(404).send(`
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <title>Project Not Found</title>
+        </head>
+        <body>
+          <h2>Project not found</h2>
+        </body>
+        </html>
+      `);
+    }
 
-                return res.status(404).send(`
-                    <!DOCTYPE html>
+    // ANDROID PLAY STORE URL
+    const playStoreUrl =
+      "https://play.google.com/store/apps/details?id=com.domain.scaff_snap";
 
-                    <html>
+    // IOS APP STORE URL
+    const appStoreUrl =
+      "https://apps.apple.com/app/id6760188574";
 
-                    <head>
+    // APP DEEP LINK
+    const deepLink = `scaffsnapp://job/${PJT}`;
 
-                        <title>
-                            Project Not Found
-                        </title>
+    // UNIVERSAL LINK
+    const universalLink =
+      `https://api.scaffsnapp.com/api/v1/projectManager/job/${PJT}`;
 
-                    </head>
+    // RESPONSE HTML
+    return res.send(`
+      <!DOCTYPE html>
+      <html>
 
-                    <body>
+      <head>
+        <meta charset="UTF-8" />
 
-                        <h2>
-                            Project not found
-                        </h2>
+        <meta
+          name="viewport"
+          content="width=device-width, initial-scale=1.0"
+        />
 
-                    </body>
+        <title>Opening ScaffSnapp</title>
 
-                    </html>
-                `);
-
-            }
-
-            // ✅ PLAY STORE URL
-            const playStoreUrl =
-                "https://play.google.com/store/apps/details?id=com.domain.scaff_snap";
-
-            // ✅ APP DEEP LINK
-            const deepLink =
-                `scaffsnapp://job/${PJT}`;
-
-            // ✅ UNIVERSAL LINK
-            const universalLink =
-                `https://api.scaffsnapp.com/api/v1/projectManager/job/${PJT}`;
-
-            // ✅ RESPONSE HTML
-            return res.send(`
-<!DOCTYPE html>
-
-<html>
-
-<head>
-
-    <meta charset="UTF-8" />
-
-    <meta
-        name="viewport"
-        content="width=device-width, initial-scale=1.0"
-    />
-
-    <title>
-        Opening ScaffSnapp
-    </title>
-
-    <style>
-
-        body {
-
+        <style>
+          body {
             font-family: Arial, sans-serif;
-
             display: flex;
-
             justify-content: center;
-
             align-items: center;
-
             height: 100vh;
-
             margin: 0;
-
             background: #ffffff;
-
             flex-direction: column;
+          }
 
-        }
-
-        h2 {
-
+          h2 {
             color: #333;
+          }
+        </style>
+      </head>
 
-        }
+      <body>
 
-    </style>
+        <h2>Opening ScaffSnapp...</h2>
 
-</head>
+        <script>
 
-<body>
+          const deepLink = ${JSON.stringify(deepLink)};
+          const playStoreUrl = ${JSON.stringify(playStoreUrl)};
+          const appStoreUrl = ${JSON.stringify(appStoreUrl)};
+          const universalLink = ${JSON.stringify(universalLink)};
 
-    <h2>
-        Opening ScaffSnapp...
-    </h2>
+          // DEVICE CHECK
+          const isAndroid =
+            /Android/i.test(navigator.userAgent);
 
-    <script>
+          const isiPhone =
+            /iPhone|iPad|iPod/i.test(navigator.userAgent);
 
-        const deepLink =
-            "${deepLink}";
+          // OPEN APP
+          function openApp() {
 
-        const playStoreUrl =
-            "${playStoreUrl}";
-
-        const universalLink =
-            "${universalLink}";
-
-        // ✅ DEVICE CHECK
-        const isAndroid =
-            /Android/i.test(
-                navigator.userAgent
-            );
-
-        const isiPhone =
-            /iPhone|iPad|iPod/i.test(
-                navigator.userAgent
-            );
-
-        // ✅ OPEN APP
-        function openApp() {
-
-            // Android
+            // ANDROID - EXISTING FLOW UNCHANGED
             if (isAndroid) {
 
-                // Try App Link
-                window.location.href =
-                    universalLink;
+              // Try App Link
+              window.location.href = universalLink;
 
-                // Fallback Deep Link
-                setTimeout(() => {
+              // Fallback Deep Link
+              setTimeout(() => {
 
-                    window.location.href =
-                        deepLink;
+                window.location.href = deepLink;
 
-                }, 1000);
+              }, 1000);
 
-                // Final Fallback Play Store
-                setTimeout(() => {
+              // Final Fallback Play Store
+              setTimeout(() => {
 
-                    window.location.href =
-                        playStoreUrl;
+                window.location.href = playStoreUrl;
 
-                }, 2500);
+              }, 2500);
 
             }
 
-            // iOS
+            // IOS
             else if (isiPhone) {
 
-                window.location.href =
-                    deepLink;
+              // Try opening iOS app
+              window.location.href = deepLink;
+
+              // App Store fallback
+              setTimeout(() => {
+
+                window.location.href = appStoreUrl;
+
+              }, 2000);
 
             }
 
-            // Other Devices
+            // OTHER DEVICES
             else {
 
-                window.location.href =
-                    playStoreUrl;
+              window.location.href = playStoreUrl;
 
             }
-        }
 
-        // ✅ START
-        openApp();
+          }
 
-    </script>
+          // START
+          openApp();
 
-</body>
+        </script>
 
-</html>
-            `);
+      </body>
+      </html>
+    `);
 
-        } catch (error: any) {
+  } catch (error: any) {
 
-            console.log(error);
+    console.log(error);
 
-            return res.status(500).json({
+    return res.status(500).json({
+      success: false,
+      message: error.message,
+    });
 
-                success: false,
+  }
+});
 
-                message: error.message,
-
-            });
-
-        }
-    }
-);
 
 
 // ✅ ANDROID APP LINKS
 router.get(
-    "/.well-known/assetlinks.json",
-    (
-        req: Request,
-        res: Response
-    ): any => {
+  "/.well-known/assetlinks.json",
+  (req: Request, res: Response): any => {
+    return res.json([
+      {
+        relation: ["delegate_permission/common.handle_all_urls"],
 
-        return res.json([
-            {
-                relation: [
-                    "delegate_permission/common.handle_all_urls"
-                ],
+        target: {
+          namespace: "android_app",
 
-                target: {
+          package_name: process.env.ANDROID_PACKAGE_NAME,
 
-                    namespace:
-                        "android_app",
-
-                    package_name:
-                        process.env
-                            .ANDROID_PACKAGE_NAME,
-
-                    sha256_cert_fingerprints: [
-                        process.env
-                            .ANDROID_SHA256 as string
-                    ]
-                }
-            }
-        ]);
-    }
+          sha256_cert_fingerprints: [process.env.ANDROID_SHA256 as string],
+        },
+      },
+    ]);
+  },
 );
-
 
 // ✅ IOS UNIVERSAL LINKS
+// IOS UNIVERSAL LINKS
 router.get(
-    "/.well-known/apple-app-site-association",
-    (
-        req: Request,
-        res: Response
-    ): any => {
+  "/.well-known/apple-app-site-association",
+  (req: Request, res: Response): any => {
+    res.setHeader("Content-Type", "application/json");
 
-        res.setHeader(
-            "Content-Type",
-            "application/json"
-        );
-
-        return res.json({
-
-            applinks: {
-
-                apps: [],
-
-                details: [
-                    {
-                        appID:
-                            `${process.env.IOS_TEAM_ID}.${process.env.IOS_BUNDLE_ID}`,
-
-                        paths: [
-                            "/api/v1/projectManager/job/*"
-                        ]
-                    }
-                ]
-            }
-        });
-    }
+    return res.json({
+      applinks: {
+        apps: [],
+        details: [
+          {
+            appID: "6HW3GR477X.com.iOS.ScaffSnap",
+            paths: ["/api/v1/projectManager/job/*"],
+          },
+        ],
+      },
+    });
+  },
 );
 
-
-
 export default router;
-
